@@ -1,24 +1,44 @@
 # Backup Strategy
 
-## Full backup
-DynamoDB on-demand backup is a managed backup retained by DynamoDB. DynamoDB full export to S3 is a separate capability that writes a table snapshot to S3. For the assignment, demonstrate a completed full backup and preferably a full S3 export. Record table, timestamp, operation/export ARN, status and destination.
+## Managed full backup
+DynamoDB on-demand backup is a managed backup retained by DynamoDB. Create it with:
+
+```bash
+python -m src.backup.backup create-backup --table Accounts
+```
+
+Record the backup ARN, table, creation time and final status.
+
+## Full export to S3
+A DynamoDB export writes a point-in-time table snapshot to S3. Enable PITR first, then request a full export:
+
+```bash
+python -m src.backup.backup enable-pitr --table Accounts
+python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/full --type FULL_EXPORT
+```
 
 ## Incremental export
-DynamoDB native incremental export to S3 requires Point-in-Time Recovery (PITR), and the requested time range must satisfy the service's export constraints.
+DynamoDB native incremental export to S3 requires PITR and a valid time interval. After enabling PITR, make a small, documented test change to the table and request an interval that includes that change:
 
-1. Enable PITR.
-2. Record a valid export time window.
-3. Insert, update and delete several test records.
-4. Request an incremental export for that window.
-5. Wait for completion and inspect the S3 manifest/data.
-6. Record export status and validate the changes represented.
+```bash
+python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT --from-time 2026-12-13T10:00:00Z --to-time 2026-12-13T11:00:00Z
+```
 
-An incremental export is not just a manually copied subset of records. Use the native DynamoDB incremental export feature if available for the selected table/Region/account.
+Replace the sample timestamps with a real UTC interval accepted by DynamoDB. The default export view is `NEW_AND_OLD_IMAGES`; `NEW_IMAGE` is also supported. Incremental export is not a manually copied subset of records.
+
+## Check completion
+Both S3 export types are asynchronous. Use the export ARN returned by the request:
+
+```bash
+python -m src.backup.backup describe-export --arn 'YOUR_EXPORT_ARN'
+```
+
+Wait for `COMPLETED`, then inspect the S3 manifest and exported data. A successful API request alone does not prove the export completed.
 
 ## Evidence checklist
-- [ ] PITR enabled
-- [ ] Full backup or full export completed
-- [ ] Incremental export completed
-- [ ] S3 destination and object prefixes verified
-- [ ] Status, timestamps and identifiers documented
+- [ ] Managed full backup created and final status recorded
+- [ ] PITR enabled on the exported table
+- [ ] Full S3 export completed
+- [ ] Incremental S3 export completed for a valid interval
+- [ ] S3 destination, manifest, timestamps and export identifiers verified
 - [ ] No credentials or real personal data in evidence
