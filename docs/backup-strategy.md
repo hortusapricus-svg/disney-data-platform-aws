@@ -21,7 +21,7 @@ python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefi
 DynamoDB native incremental export to S3 requires PITR and a valid time interval. After enabling PITR, make a small, documented test change to the table and request an interval that includes that change:
 
 ```bash
-python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT --from-time <UTC_START_TIME> --to-time <UTC_END_TIME>
+python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT --from-time "YYYY-MM-DDTHH:MM:SSZ" --to-time "YYYY-MM-DDTHH:MM:SSZ"
 ```
 
 Replace the placeholders with a real UTC interval after PITR is enabled and accepted by DynamoDB. The default export view is `NEW_AND_OLD_IMAGES`; `NEW_IMAGE` is also supported. Incremental export is not a manually copied subset of records.
