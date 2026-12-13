@@ -31,7 +31,7 @@ python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefi
 Choose a real UTC time interval after PITR is enabled. Replace the placeholders below with UTC timestamps in ISO 8601 format:
 
 ```bash
-python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT --from-time <UTC_START_TIME> --to-time <UTC_END_TIME>
+python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT --from-time "YYYY-MM-DDTHH:MM:SSZ" --to-time "YYYY-MM-DDTHH:MM:SSZ"
 ```
 
 The default view is `NEW_AND_OLD_IMAGES`. Use `--view-type NEW_IMAGE` if only the resulting item images are required. DynamoDB validates the permitted export window and PITR availability.
