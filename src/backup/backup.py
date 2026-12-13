@@ -7,7 +7,7 @@ Run from the repository root:
       --prefix backups/accounts/full --type FULL_EXPORT
   python -m src.backup.backup export --table Accounts --bucket YOUR_BUCKET \
       --prefix backups/accounts/incremental --type INCREMENTAL_EXPORT \
-      --from-time 2026-12-13T10:00:00Z --to-time 2026-12-13T11:00:00Z
+      --from-time "YYYY-MM-DDTHH:MM:SSZ" --to-time "YYYY-MM-DDTHH:MM:SSZ"
 
 The commands request AWS operations; they do not create or access resources
 until run with valid AWS credentials and permissions.
