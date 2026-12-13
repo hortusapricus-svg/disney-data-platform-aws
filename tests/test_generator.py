@@ -30,3 +30,17 @@ def test_playback_references_profiles():
     data = generate_dataset(seed=7)
     profile_ids = {x["ProfileID"] for x in data["Profiles"]}
     assert all(x["ProfileID"] in profile_ids for x in data["PlaybackEvents"])
+
+
+def test_primary_keys_are_unique():
+    data = generate_dataset(seed=7)
+    key_fields = {
+        "Accounts": ("AccountID",),
+        "Profiles": ("ProfileID",),
+        "Sessions": ("SessionID",),
+        "PlaybackEvents": ("ProfileID", "WatchedAt"),
+        "MyList": ("ProfileID", "ContentID"),
+    }
+    for table_name, fields in key_fields.items():
+        keys = [tuple(item[field] for field in fields) for item in data[table_name]]
+        assert len(keys) == len(set(keys)), f"Duplicate primary key in {table_name}"
