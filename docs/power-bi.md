@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Power BI report presents account-level analytics for the Disney Data Platform educational project. It uses query-result CSV files downloaded from Amazon Athena.
+The current Power BI report presents account-level analytics for the Disney Data Platform educational project. It uses query-result CSV files downloaded from Amazon Athena. A separate PlaybackEvents export and genre-enriched Athena view have also been prepared; their integration into the Power BI report is not yet confirmed.
 
 ## Data flow
 
@@ -13,9 +13,13 @@ flowchart LR
   C --> D[SQL query results downloaded as CSV]
   D --> E[Power BI Desktop]
   E --> F[Account analytics dashboard]
+  G[Amazon DynamoDB: PlaybackEvents] --> H[Full export to Amazon S3]
+  H --> I[Amazon Athena: playbackevents_raw]
+  I --> J[playbackevents_with_genre view]
+  J -. CSV integration prepared, not yet confirmed .-> E
 ```
 
-The report is based on CSV files exported from Athena. It is not a live connection to DynamoDB or a DirectQuery connection to Athena.
+The account dashboard is based on CSV files exported from Athena. It is not a live connection to DynamoDB or a DirectQuery connection to Athena. Athena also contains the `PlaybackEvents` content-ID/genre view; this is a separate prepared analytics dataset, not yet a verified visual in the Power BI report.
 
 ## Input datasets
 
@@ -76,12 +80,18 @@ The country distribution observed during the project run was:
 6. Verify that KPI totals and chart values reconcile to the latest Athena results.
 7. Save the updated Power BI report as `Disney_Data_Platform_Analytics.pbix`.
 
+## PlaybackEvents dataset prepared in Athena
+
+The `PlaybackEvents` table was exported to S3 and exposed in Athena through `playbackevents_raw`. A view named `playbackevents_with_genre` adds a project-defined genre label derived from the observed `ContentID` values. The view can be queried and downloaded as CSV for a future Power BI extension. The six observed identifiers and the genre mapping are documented in [Athena and Power BI Analytics](athena-powerbi.md).
+
+The genre values are inferred labels, not authoritative catalog metadata. The Athena schema currently validated for this dataset exposes `ContentID` only. `DeviceID`, `DurationSeconds`, and `PositionSeconds` have not yet been confirmed in the Athena table schema.
+
 ## Limitations and interpretation
 
-- The current analytics dataset covers the `Accounts` table only.
+- The existing Power BI dashboard visuals cover the `Accounts` dataset. The PlaybackEvents view has been prepared in Athena, but its import and visual integration in Power BI are not yet confirmed.
 - The report uses static CSV extracts. It does not refresh directly from DynamoDB and does not provide real-time analytics.
-- The other DynamoDB tables (`Profiles`, `Sessions`, `PlaybackEvents`, and `MyList`) are not included in this dashboard.
-- The report contains aggregated synthetic project data. It does not represent real Disney customers or business performance.
+- `Profiles`, `Sessions`, and `MyList` are not included in the current Athena analysis.
+- The report and source data contain synthetic project records. They do not represent real Disney customers or business performance.
 
 ## Deliverables
 
