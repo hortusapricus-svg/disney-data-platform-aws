@@ -96,3 +96,10 @@ The genre values are inferred labels, not authoritative catalog metadata. The At
 ## Deliverables
 
 Keep the Power BI `.pbix` report as a project deliverable. Add screenshots of the final report to the project documentation only after checking that they do not expose credentials, session tokens, private account details, or other sensitive information. Do not commit raw customer-level exports or AWS credentials.
+
+
+## Extended PlaybackEvents analysis (planned Power BI extension)
+
+A sample Athena result from `playbackevents_full_raw` has now shown `ContentID`, `DeviceID`, `DurationSeconds`, and `PositionSeconds`. The expanded Athena table definition and a proposed analysis by country, inferred genre, and device are documented in [Athena and Power BI Analytics](athena-powerbi.md).
+
+The `AccountID` and `ProfileID` fields still need to be verified in the exported records and Athena query results before the proposed join to `Accounts` can be treated as working. The country/genre/device query has not yet been confirmed as executed successfully. Do not list PlaybackEvents visuals as completed Power BI deliverables until the query result has been imported and the visuals have been built and checked.
