@@ -14,14 +14,17 @@ Verified during the project run:
 - Seven active Global Secondary Indexes.
 - DynamoDB query examples executed successfully.
 - On-demand backups created for all five tables.
-- PITR enabled for `Accounts`.
+- PITR enabled for `Accounts` and confirmed enabled for `PlaybackEvents`.
 - Full S3 export of `Accounts` completed.
 - Incremental S3 export of `Accounts` completed; its manifest reported `itemCount: 0`, so this run contained no exported changed records.
-- Athena database `disney_analytics` and external table `accounts_raw` created.
+- Full S3 export of `PlaybackEvents` completed in `DYNAMODB_JSON` format.
+- Athena database `disney_analytics`, external table `accounts_raw`, and external table `playbackevents_raw` created.
 - Athena SQL analyses executed against 500 exported account records.
-- Power BI dashboard prepared using CSV query-result exports from Athena.
+- Six unique `ContentID` values identified in the `PlaybackEvents` export.
+- Athena view `playbackevents_with_genre` created with a project-defined genre classification derived from `ContentID`.
+- Power BI account dashboard prepared using CSV query-result exports from Athena.
 
-The Athena and Power BI analytics currently cover `Accounts` only. The other four DynamoDB tables have not been exported to S3 for Athena analysis.
+The Power BI dashboard currently documents account-level visuals. PlaybackEvents content-ID and genre enrichment is available in Athena; importing that view into Power BI and building playback-focused visuals is a subsequent enhancement. The additional `DeviceID`, `DurationSeconds`, and `PositionSeconds` attributes have not yet been validated in the Athena table schema.
 
 ## Architecture
 
@@ -29,7 +32,7 @@ The Athena and Power BI analytics currently cover `Accounts` only. The other fou
 flowchart TD
   A[Python + boto3] --> B[(DynamoDB: 5 tables)]
   B --> C[On-demand backups]
-  B --> D[Full / incremental export]
+  B --> D[Full / incremental exports]
   D --> E[(Amazon S3)]
   E --> F[Amazon Athena]
   F --> G[SQL query results: CSV]
@@ -55,7 +58,7 @@ flowchart TD
 - `tests/` — generator tests
 - `infrastructure/` — AWS/IAM guidance
 
-See [Athena and Power BI Analytics](docs/athena-powerbi.md) for the verified SQL queries, observed results, Power BI workflow, and current analytics scope.
+See [Athena and Power BI Analytics](docs/athena-powerbi.md) for verified SQL queries, observed results, the Accounts dashboard workflow, the PlaybackEvents export and genre view, and current limitations.
 
 ## Quick start
 
@@ -110,5 +113,7 @@ See [Database Design](docs/database-design.md) for indexes and access patterns.
 - DynamoDB TTL deletion is asynchronous.
 - Native DynamoDB incremental exports require PITR and a valid export time range.
 - The incremental export recorded in this project completed with `itemCount: 0`; it verifies the export workflow but not a non-empty change-data example.
+- Genre labels in `playbackevents_with_genre` are manually inferred from the six observed content identifiers. They are illustrative categories, not authoritative catalog metadata stored in DynamoDB.
+- The current Athena schema for `PlaybackEvents` exposes `ContentID`; the device and playback-progress fields still require schema validation.
 - Do not commit credentials, `.env`, AWS account-specific identifiers, backup payloads, raw exports, or real personal data.
 - Review backup retention, PITR, S3 storage, and Athena scan costs. Clean up temporary resources when they are no longer needed.
