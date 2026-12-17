@@ -2,7 +2,7 @@
 
 ## Scope
 
-The analytics stage currently uses the exported `Accounts` table. The other DynamoDB tables are deployed and populated, but their data has not been exported to S3 for Athena analysis.
+The analytics stage includes the exported `Accounts` table and an initial `PlaybackEvents` export for content-ID and derived-genre analysis. The remaining DynamoDB tables are deployed and populated, but have not been exported to S3 for Athena analysis. See the PlaybackEvents section below for the current schema limitations.
 
 ## AWS configuration
 
@@ -134,3 +134,127 @@ An incremental export of `Accounts` also completed successfully, but its manifes
 - `Profiles`, `Sessions`, `PlaybackEvents`, and `MyList` have not yet been exported to S3 for Athena.
 - The Power BI report uses downloaded CSV query results; it is not configured as a live/direct Athena connection.
 - AWS usage can incur charges. Review backup retention, PITR, S3 storage, and Athena scan costs after the project.
+
+
+## PlaybackEvents analytics
+
+### DynamoDB export to S3
+
+The `PlaybackEvents` DynamoDB table was exported to the project S3 bucket in `eu-north-1` using DynamoDB point-in-time export in `DYNAMODB_JSON` format. PITR was confirmed as enabled before the export.
+
+The completed export data location for this project run is:
+
+```text
+s3://disney-data-platform-aws-777832745991-eu-north-1/athena/playbackevents/AWSDynamoDB/01797539459091-6cf5c7da/data/
+```
+
+The export contained four compressed JSON data files and the DynamoDB export manifests. The `_started` object alone is only an export marker; the data files and manifests confirm that the export output was written.
+
+Example command used to inspect the export:
+
+```bash
+aws s3 ls s3://disney-data-platform-aws-777832745991-eu-north-1/athena/playbackevents/ --recursive --human-readable --region eu-north-1
+```
+
+### Athena external table
+
+The Athena database is `disney_analytics`. The external table `playbackevents_raw` was created over the export's `data/` folder. Its initial schema exposed the `ContentID` string attribute:
+
+```sql
+CREATE EXTERNAL TABLE IF NOT EXISTS disney_analytics.playbackevents_raw (
+    item STRUCT<
+        contentid: STRUCT<s: STRING>
+    >
+)
+ROW FORMAT SERDE 'org.openx.data.jsonserde.JsonSerDe'
+STORED AS INPUTFORMAT 'org.apache.hadoop.mapred.TextInputFormat'
+OUTPUTFORMAT 'org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat'
+LOCATION 's3://disney-data-platform-aws-777832745991-eu-north-1/athena/playbackevents/AWSDynamoDB/01797539459091-6cf5c7da/data/';
+```
+
+### Unique content identifiers
+
+The following query was run successfully to list unique content identifiers:
+
+```sql
+SELECT DISTINCT
+    item.contentid.s AS content_id
+FROM disney_analytics.playbackevents_raw
+WHERE item.contentid.s IS NOT NULL
+ORDER BY content_id;
+```
+
+The observed result contained six identifiers:
+
+| Content ID |
+|---|
+| MOV#frozen2 |
+| MOV#insideout2 |
+| MOV#moana |
+| SER#ahsoka |
+| SER#bluey |
+| SER#loki |
+
+### Genre enrichment view
+
+Genre labels are inferred manually from the content identifiers/titles for this analytics exercise. They are not genre attributes stored in the DynamoDB source records. The following view adds a derived `genre` column while retaining the source content identifier:
+
+```sql
+CREATE OR REPLACE VIEW disney_analytics.playbackevents_with_genre AS
+SELECT
+    item.contentid.s AS content_id,
+    CASE
+        WHEN item.contentid.s IN (
+            'MOV#frozen2',
+            'MOV#insideout2',
+            'MOV#moana'
+        ) THEN 'Animation'
+        WHEN item.contentid.s = 'SER#ahsoka'
+            THEN 'Sci-Fi / Adventure'
+        WHEN item.contentid.s = 'SER#bluey'
+            THEN 'Kids Animation'
+        WHEN item.contentid.s = 'SER#loki'
+            THEN 'Sci-Fi / Fantasy'
+        ELSE 'Unknown'
+    END AS genre
+FROM disney_analytics.playbackevents_raw
+WHERE item.contentid.s IS NOT NULL;
+```
+
+Check the view with:
+
+```sql
+SELECT *
+FROM disney_analytics.playbackevents_with_genre
+LIMIT 20;
+```
+
+The genre mapping is a simplified, project-defined classification. A title can belong to more than one formal genre, so these labels should be presented as inferred categories rather than authoritative metadata.
+
+### Adding playback device and progress fields
+
+The first `playbackevents_raw` table definition exposed only `ContentID`. Athena therefore returned a column-resolution error when a view attempted to select `DeviceID`, `DurationSeconds`, and `PositionSeconds`. These attributes must first be added to an external table schema (or exposed through a separate external table over the same S3 `data/` prefix) using their actual DynamoDB JSON types and names.
+
+A second table definition, `playbackevents_full_raw`, was proposed for this purpose, but successful validation of all three additional attributes has not yet been confirmed. Do not treat the device/progress view as verified until a sample query returns non-null values from the actual export.
+
+### Exporting Athena view results to CSV for Power BI
+
+Athena views are queried like tables. To download the enriched results:
+
+1. Open Athena Query Editor and select database `disney_analytics`.
+2. Run:
+
+```sql
+SELECT *
+FROM disney_analytics.playbackevents_with_genre;
+```
+
+3. Wait for the query to finish successfully.
+4. In **Query results**, choose **Download results** to download the CSV.
+5. In Power BI Desktop, select **Home → Get data → Text/CSV**, choose the downloaded file, and load it.
+
+For larger result sets, consider exporting query results to S3 rather than relying on the editor's direct download. Review Athena and S3 charges before running large scans or exports.
+
+### Analytics scope update
+
+The project analytics now include an Athena export and initial content-ID/genre analysis for `PlaybackEvents`, in addition to the previously documented `Accounts` analysis. The initial `PlaybackEvents` Athena schema exposes `ContentID`; the additional device and playback-progress attributes still require schema validation. The Power BI report remains based on downloaded CSV files, not a live/direct Athena connection.
