@@ -2,7 +2,7 @@
 
 ## Scope
 
-The analytics stage includes the exported `Accounts` table and an initial `PlaybackEvents` export for content-ID and derived-genre analysis. The remaining DynamoDB tables are deployed and populated, but have not been exported to S3 for Athena analysis. See the PlaybackEvents section below for the current schema limitations.
+The analytics stage includes exported `Accounts` and `PlaybackEvents` data. Accounts analysis has been used for the Power BI account dashboard. PlaybackEvents analysis currently covers unique content identifiers and a derived genre view in Athena. `Profiles`, `Sessions`, and `MyList` have not been exported to S3 for Athena analysis. The PlaybackEvents device and playback-progress fields remain unvalidated.
 
 ## AWS configuration
 
@@ -130,8 +130,8 @@ An incremental export of `Accounts` also completed successfully, but its manifes
 
 ## Limitations
 
-- Athena analytics currently cover `Accounts` only.
-- `Profiles`, `Sessions`, `PlaybackEvents`, and `MyList` have not yet been exported to S3 for Athena.
+- Athena analytics currently cover `Accounts` and an initial `PlaybackEvents` content-ID/genre analysis. `Profiles`, `Sessions`, and `MyList` have not yet been exported to S3 for Athena.
+- The Power BI dashboard currently contains the documented Accounts visuals. The PlaybackEvents genre view is available in Athena, but its import into Power BI and playback-focused visuals have not yet been confirmed.
 - The Power BI report uses downloaded CSV query results; it is not configured as a live/direct Athena connection.
 - AWS usage can incur charges. Review backup retention, PITR, S3 storage, and Athena scan costs after the project.
 
@@ -257,4 +257,4 @@ For larger result sets, consider exporting query results to S3 rather than relyi
 
 ### Analytics scope update
 
-The project analytics now include an Athena export and initial content-ID/genre analysis for `PlaybackEvents`, in addition to the previously documented `Accounts` analysis. The initial `PlaybackEvents` Athena schema exposes `ContentID`; the additional device and playback-progress attributes still require schema validation. The Power BI report remains based on downloaded CSV files, not a live/direct Athena connection.
+The project analytics include an Athena export and initial content-ID/genre analysis for `PlaybackEvents`, in addition to the `Accounts` analysis. The initial `PlaybackEvents` Athena schema exposes `ContentID`; the additional device and playback-progress attributes still require schema validation. The Power BI account dashboard remains based on downloaded CSV files, not a live/direct Athena connection. The PlaybackEvents view can also be downloaded as CSV, but its integration into the Power BI report has not yet been confirmed.
