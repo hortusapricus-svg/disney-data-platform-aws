@@ -258,3 +258,107 @@ For larger result sets, consider exporting query results to S3 rather than relyi
 ### Analytics scope update
 
 The project analytics include an Athena export and initial content-ID/genre analysis for `PlaybackEvents`, in addition to the `Accounts` analysis. The initial `PlaybackEvents` Athena schema exposes `ContentID`; the additional device and playback-progress attributes still require schema validation. The Power BI account dashboard remains based on downloaded CSV files, not a live/direct Athena connection. The PlaybackEvents view can also be downloaded as CSV, but its integration into the Power BI report has not yet been confirmed.
+
+
+## Extended PlaybackEvents schema and country/device analysis
+
+### Sample fields observed in Athena
+
+A sample query against `playbackevents_full_raw` returned one row with the following DynamoDB attributes:
+
+- `ContentID` (string), example: `SER#ahsoka`
+- `DeviceID` (string), example: `AppleTV`
+- `DurationSeconds` (number), example: `1696`
+- `PositionSeconds` (number), example: `651`
+
+This confirms that the sample row exposes content, device, duration, and playback-position attributes. The screenshot/sample does not show `AccountID` or `ProfileID`; their availability in the exported records and Athena schema must be checked separately before attempting a join to `Accounts`.
+
+The project data generator defines both `AccountID` and `ProfileID` on generated PlaybackEvents records. This is evidence about the generated source data, but it is not by itself proof that those fields are present and readable in the specific S3 export/Athena table. The join below is therefore conditional on validating `item.accountid.s` in Athena.
+
+### Separate external table exposing playback fields
+
+The following table definition uses the same S3 export prefix as `playbackevents_raw` and exposes the observed playback attributes. It also declares `accountid` and `profileid` to support validation and a possible join. Athena returns null for a field if it is absent from a particular source record.
+
+```sql
+CREATE EXTERNAL TABLE IF NOT EXISTS disney_analytics.playbackevents_join_raw (
+    item STRUCT<
+        accountid: STRUCT<s: STRING>,
+        profileid: STRUCT<s: STRING>,
+        contentid: STRUCT<s: STRING>,
+        deviceid: STRUCT<s: STRING>,
+        durationseconds: STRUCT<n: STRING>,
+        positionseconds: STRUCT<n: STRING>
+    >
+)
+ROW FORMAT SERDE 'org.openx.data.jsonserde.JsonSerDe'
+STORED AS INPUTFORMAT 'org.apache.hadoop.mapred.TextInputFormat'
+OUTPUTFORMAT 'org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat'
+LOCATION 's3://disney-data-platform-aws-777832745991-eu-north-1/athena/playbackevents/AWSDynamoDB/01797539459091-6cf5c7da/data/';
+```
+
+Validate the declared attributes with a small sample:
+
+```sql
+SELECT
+    item.accountid.s AS account_id,
+    item.profileid.s AS profile_id,
+    item.contentid.s AS content_id,
+    item.deviceid.s AS device_id,
+    item.durationseconds.n AS duration_seconds,
+    item.positionseconds.n AS position_seconds
+FROM disney_analytics.playbackevents_join_raw
+LIMIT 10;
+```
+
+Do not assume the account/profile identifiers are populated until this query has been run and its results inspected.
+
+### Conditional join: country, inferred genre, device, and playback progress
+
+If the validation query confirms that `item.accountid.s` is present and populated, the following query joins PlaybackEvents to Accounts by AccountID. It groups playback activity by account country, a project-defined inferred genre, and device. It also calculates distinct accounts and average playback progress.
+
+```sql
+SELECT
+    a.item.country.s AS country,
+    CASE
+        WHEN p.item.contentid.s IN (
+            'MOV#frozen2',
+            'MOV#insideout2',
+            'MOV#moana'
+        ) THEN 'Animation'
+        WHEN p.item.contentid.s = 'SER#ahsoka'
+            THEN 'Sci-Fi / Adventure'
+        WHEN p.item.contentid.s = 'SER#bluey'
+            THEN 'Kids Animation'
+        WHEN p.item.contentid.s = 'SER#loki'
+            THEN 'Sci-Fi / Fantasy'
+        ELSE 'Unknown'
+    END AS genre,
+    p.item.deviceid.s AS device,
+    COUNT(*) AS playback_count,
+    COUNT(DISTINCT p.item.accountid.s) AS unique_accounts,
+    ROUND(
+        AVG(
+            CAST(p.item.positionseconds.n AS DOUBLE) /
+            NULLIF(CAST(p.item.durationseconds.n AS DOUBLE), 0)
+        ) * 100,
+        2
+    ) AS avg_watch_progress_percent
+FROM disney_analytics.playbackevents_join_raw p
+JOIN disney_analytics.accounts_raw a
+    ON p.item.accountid.s = a.item.accountid.s
+GROUP BY 1, 2, 3
+ORDER BY playback_count DESC;
+```
+
+The query is a proposed analysis, not a verified result. Run it only after confirming that AccountID is available and populated in `playbackevents_join_raw`. If AccountID is missing, a direct join to Accounts is not supported by the currently verified Athena fields. A relationship through Profiles would require exporting and exposing the Profiles table in Athena first.
+
+### Interpretation and Power BI extension
+
+The query output can be downloaded from Athena as CSV and imported into Power BI using **Home → Get data → Text/CSV**. Potential visuals include:
+
+- playback count by country and genre;
+- playback count by device;
+- average playback progress by genre or device;
+- distinct accounts by country and genre.
+
+The genre categories are manually inferred from the six observed ContentID values. They are project labels, not genre metadata stored in the source records. The query and its output have not yet been confirmed as successfully executed, and the PlaybackEvents visuals are not yet part of the verified Power BI dashboard.
